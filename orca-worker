@@ -1,0 +1,60 @@
+#!/bin/bash
+# orca-worker — despacha UM worker novo (omp) pelo Orca, com a spec num arquivo, e fecha depois.
+#
+#   orca-worker "<titulo>" <spec.md>      cria o terminal, espera a TUI, inicia o worker supervisionado
+#   orca-worker --close <terminal>        fecha o terminal do worker (depois do worker_done)
+#   orca-worker --help
+#
+# Regras de uso (combinadas com o dono): um worker NOVO por tarefa, nunca reaproveitar; fechar o
+# terminal depois de ler o relatório; revisão sempre por outro worker novo.
+#
+# Variáveis (todas opcionais):
+#   ORCA_RUN               Run a usar (padrão: o Run atual do coordenador, `orchestration run-current`)
+#   ORCA_WORKER_MODEL      padrão opencode-go/muse-ember-1.1-free
+#   ORCA_WORKER_THINKING   padrão xhigh (o máximo que o omp expõe para esse modelo)
+#   ORCA_WORKER_APPROVAL   padrão yolo (omp não pede permissão)
+#   ORCA_WORKER_READY      regex do rótulo do modelo na TUI quando ela está pronta (padrão "Muse Ember")
+#   ORCA_CLI_COMMAND       executável do Orca (padrão: shim em ~/.config/orca/linux-orca-cli-shim/orca)
+#
+# Saída: linhas `terminal=<handle>` e, no fim, INICIOU | NÃO INICIOU | TUI não ficou pronta (exit 0/2/1).
+set -u
+O="${ORCA_CLI_COMMAND:-$HOME/.config/orca/linux-orca-cli-shim/orca}"
+MODEL="${ORCA_WORKER_MODEL:-opencode-go/muse-ember-1.1-free}"
+THINK="${ORCA_WORKER_THINKING:-xhigh}"
+APPROVAL="${ORCA_WORKER_APPROVAL:-yolo}"
+READY="${ORCA_WORKER_READY:-Muse Ember}"
+
+uso() { sed -n '2,/^set -u/p' "$0" | sed '$d' | sed 's/^# \{0,1\}//'; }
+
+case "${1:-}" in
+  -h|--help|"") uso; exit 0 ;;
+  --close) [ -n "${2:-}" ] || { echo "uso: orca-worker --close <terminal>" >&2; exit 64; }
+           exec "$O" terminal close --terminal "$2" ;;
+esac
+
+TITULO="$1"; SPEC="${2:-}"
+[ -f "$SPEC" ] || { echo "spec não encontrada: ${SPEC:-<vazio>}" >&2; exit 64; }
+command -v omp >/dev/null || { echo "omp não está no PATH" >&2; exit 69; }
+
+RUN="${ORCA_RUN:-$("$O" orchestration run-current --json 2>/dev/null | python3 -c 'import json,sys;print(json.load(sys.stdin)["result"]["runId"])' 2>/dev/null)}"
+[ -n "$RUN" ] || { echo "sem Run: defina ORCA_RUN ou rode 'orchestration run-use'" >&2; exit 69; }
+
+CMD="omp --model $MODEL --thinking $THINK --approval-mode $APPROVAL"
+T=$("$O" terminal create --environment local --worktree current --title "OMP | $TITULO" --command "$CMD" --json 2>&1 \
+  | python3 -c 'import json,sys;d=json.load(sys.stdin);r=d.get("result",d);print((r.get("terminal") or r).get("handle"))')
+echo "terminal=$T"
+
+ok=0
+for _ in $(seq 1 40); do
+  "$O" terminal wait --terminal "$T" --for tui-idle --timeout-ms 5000 >/dev/null 2>&1
+  if "$O" terminal read --terminal "$T" --screen 2>&1 | grep -qE "$READY"; then ok=1; break; fi
+done
+[ $ok = 1 ] || { echo "TUI não ficou pronta"; exit 1; }
+
+"$O" orchestration worker-start --environment local --spec-file "$SPEC" --task-title "$TITULO" --run "$RUN" --terminal "$T" 2>&1 | head -1
+
+for _ in $(seq 1 12); do
+  "$O" terminal wait --terminal "$T" --for tui-idle --timeout-ms 5000 >/dev/null 2>&1
+  if "$O" terminal read --terminal "$T" --screen 2>&1 | grep -qiE "Task ID|Dispatch ID|worker_done|orchestration"; then echo "INICIOU"; exit 0; fi
+done
+echo "NÃO INICIOU"; exit 2
