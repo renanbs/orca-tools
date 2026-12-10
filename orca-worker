@@ -1,22 +1,22 @@
 #!/bin/bash
-# orca-worker — despacha UM worker novo (omp) pelo Orca, com a spec num arquivo, e fecha depois.
+# orca-worker — dispatches ONE new worker (omp) through Orca, with the spec in a file, and closes it afterwards.
 #
-#   orca-worker "<titulo>" <spec.md>      cria o terminal, espera a TUI, inicia o worker supervisionado
-#   orca-worker --close <terminal>        fecha o terminal do worker (depois do worker_done)
+#   orca-worker "<title>" <spec.md>       creates the terminal, waits for the TUI, starts the supervised worker
+#   orca-worker --close <terminal>        closes the worker terminal (after worker_done)
 #   orca-worker --help
 #
-# Regras de uso (combinadas com o dono): um worker NOVO por tarefa, nunca reaproveitar; fechar o
-# terminal depois de ler o relatório; revisão sempre por outro worker novo.
+# Usage rules: one NEW worker per task, never reuse one; close the
+# terminal after reading the report; reviews always by another new worker.
 #
-# Variáveis (todas opcionais):
-#   ORCA_RUN               Run a usar (padrão: o Run atual do coordenador, `orchestration run-current`)
-#   ORCA_WORKER_MODEL      padrão opencode-go/muse-ember-1.1-free
-#   ORCA_WORKER_THINKING   padrão xhigh (o máximo que o omp expõe para esse modelo)
-#   ORCA_WORKER_APPROVAL   padrão yolo (omp não pede permissão)
-#   ORCA_WORKER_READY      regex do rótulo do modelo na TUI quando ela está pronta (padrão "Muse Ember")
-#   ORCA_CLI_COMMAND       executável do Orca (padrão: shim em ~/.config/orca/linux-orca-cli-shim/orca)
+# Variables (all optional):
+#   ORCA_RUN               Run to use (default: the coordinator's current run, `orchestration run-current`)
+#   ORCA_WORKER_MODEL      default opencode-go/muse-ember-1.1-free
+#   ORCA_WORKER_THINKING   default xhigh (the maximum omp exposes for that model)
+#   ORCA_WORKER_APPROVAL   default yolo (omp does not ask for permission)
+#   ORCA_WORKER_READY      regex for the model label in the TUI when ready (default "Muse Ember")
+#   ORCA_CLI_COMMAND       Orca executable (default: shim at ~/.config/orca/linux-orca-cli-shim/orca)
 #
-# Saída: linhas `terminal=<handle>` e, no fim, INICIOU | NÃO INICIOU | TUI não ficou pronta (exit 0/2/1).
+# Output: `terminal=<handle>` lines and, at the end, INICIOU | NÃO INICIOU | TUI não ficou pronta (exit 0/2/1).
 set -u
 O="${ORCA_CLI_COMMAND:-$HOME/.config/orca/linux-orca-cli-shim/orca}"
 MODEL="${ORCA_WORKER_MODEL:-opencode-go/muse-ember-1.1-free}"
